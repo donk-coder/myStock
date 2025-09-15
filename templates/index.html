@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A股均线金叉筛选系统</title>
+    <script src="https://unpkg.com/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background-color: #f5f5f5;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+        
+        .control-panel {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .form-group {
+            display: inline-block;
+            margin-right: 20px;
+            margin-bottom: 15px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+        
+        .form-group input, .form-group select {
+            padding: 10px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            width: 120px;
+            transition: border-color 0.3s;
+        }
+        
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .scan-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            margin-left: 20px;
+        }
+        
+        .scan-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        .scan-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #667eea;
+            font-size: 18px;
+        }
+        
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .results {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .results-header {
+            background: #f8f9fa;
+            padding: 20px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .results-header h2 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        .results-stats {
+            color: #666;
+            font-size: 14px;
+        }
+        
+        .stock-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        .stock-table th {
+            background: #667eea;
+            color: white;
+            padding: 15px 10px;
+            text-align: left;
+            font-weight: bold;
+        }
+        
+        .stock-table td {
+            padding: 12px 10px;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        
+        .stock-table tr:hover {
+            background-color: #f8f9fa;
+        }
+        
+        .positive {
+            color: #e74c3c;
+            font-weight: bold;
+        }
+        
+        .negative {
+            color: #27ae60;
+            font-weight: bold;
+        }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+        }
+        
+        .modal-content {
+            background-color: white;
+            margin: 2% auto;
+            padding: 0;
+            border-radius: 10px;
+            width: 90%;
+            max-width: 1200px;
+            height: 90%;
+            position: relative;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        }
+        
+        .modal-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 10px 10px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .modal-header h3 {
+            margin: 0;
+            font-size: 1.5em;
+        }
+        
+        .close {
+            color: white;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        
+        .close:hover {
+            opacity: 0.7;
+        }
+        
+        .chart-container {
+            padding: 20px;
+            height: calc(100% - 80px);
+        }
+        
+        #klineChart {
+            width: 100%;
+            height: 100%;
+        }
+        
+        .no-results {
+            text-align: center;
+            padding: 50px;
+            color: #666;
+            font-size: 18px;
+        }
+        
+        .error-message {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+            border: 1px solid #f5c6cb;
+        }
+        
+        @media (max-width: 768px) {
+            .container {
+                padding: 10px;
+            }
+            
+            .header h1 {
+                font-size: 2em;
+            }
+            
+            .form-group {
+                display: block;
+                margin-right: 0;
+                margin-bottom: 15px;
+            }
+            
+            .form-group input, .form-group select {
+                width: 100%;
+            }
+            
+            .scan-btn {
+                width: 100%;
+                margin-left: 0;
+                margin-top: 10px;
+            }
+            
+            .stock-table {
+                font-size: 12px;
+            }
+            
+            .stock-table th, .stock-table td {
+                padding: 8px 5px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚀 A股均线金叉筛选系统</h1>
+            <p>实时筛选A股市场中形成均线金叉的优质股票</p>
+        </div>
+        
+        <div class="control-panel">
+            <div class="form-group">
+                <label for="shortPeriod">短期均线:</label>
+                <select id="shortPeriod">
+                    <option value="5" selected>5日线</option>
+                    <option value="10">10日线</option>
+                    <option value="15">15日线</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="longPeriod">长期均线:</label>
+                <select id="longPeriod">
+                    <option value="10" selected>10日线</option>
+                    <option value="20">20日线</option>
+                    <option value="30">30日线</option>
+                    <option value="60">60日线</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="daysLimit">数据天数:</label>
+                <input type="number" id="daysLimit" value="60" min="30" max="120">
+            </div>
+            
+            <button class="scan-btn" onclick="scanGoldenCross()">开始扫描</button>
+        </div>
+        
+        <div class="loading" id="loading">
+            正在扫描股票，请稍候...
+        </div>
+        
+        <div class="results" id="results" style="display: none;">
+            <div class="results-header">
+                <h2>📈 金叉股票列表</h2>
+                <div class="results-stats" id="resultsStats"></div>
+            </div>
+            <div style="overflow-x: auto;">
+                <table class="stock-table">
+                    <thead>
+                        <tr>
+                            <th>股票代码</th>
+                            <th>股票名称</th>
+                            <th>当前价格</th>
+                            <th>涨跌幅</th>
+                            <th>金叉日期</th>
+                            <th>短期均线</th>
+                            <th>长期均线</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stockTableBody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <div class="no-results" id="noResults" style="display: none;">
+            <p>😔 未发现符合条件的金叉股票</p>
+            <p>请尝试调整筛选参数后重新扫描</p>
+        </div>
+        
+        <div class="error-message" id="errorMessage" style="display: none;"></div>
+    </div>
+    
+    <!-- K线图模态框 -->
+    <div id="klineModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">股票K线图</h3>
+                <span class="close" onclick="closeModal()">&times;</span>
+            </div>
+            <div class="chart-container">
+                <div id="klineChart"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let currentStocks = [];
+        
+        // 扫描金叉股票
+        async function scanGoldenCross() {
+            const shortPeriod = parseInt(document.getElementById('shortPeriod').value);
+            const longPeriod = parseInt(document.getElementById('longPeriod').value);
+            const daysLimit = parseInt(document.getElementById('daysLimit').value);
+            
+            // 验证参数
+            if (shortPeriod >= longPeriod) {
+                showError('短期均线周期必须小于长期均线周期');
+                return;
+            }
+            
+            // 显示加载状态
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('results').style.display = 'none';
+            document.getElementById('noResults').style.display = 'none';
+            document.getElementById('errorMessage').style.display = 'none';
+            document.querySelector('.scan-btn').disabled = true;
+            
+            try {
+                const response = await fetch('/api/scan-golden-cross', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        short_period: shortPeriod,
+                        long_period: longPeriod,
+                        days_limit: daysLimit
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.detail || '扫描失败');
+                }
+                
+                currentStocks = data.stocks;
+                displayResults(data);
+                
+            } catch (error) {
+                console.error('扫描失败:', error);
+                showError('扫描失败: ' + error.message);
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+                document.querySelector('.scan-btn').disabled = false;
+            }
+        }
+        
+        // 显示结果
+        function displayResults(data) {
+            if (data.count === 0) {
+                document.getElementById('noResults').style.display = 'block';
+                return;
+            }
+            
+            document.getElementById('results').style.display = 'block';
+            document.getElementById('resultsStats').textContent = 
+                `共发现 ${data.count} 只金叉股票，按涨跌幅排序`;
+            
+            const tbody = document.getElementById('stockTableBody');
+            tbody.innerHTML = '';
+            
+            data.stocks.forEach(stock => {
+                const row = document.createElement('tr');
+                row.onclick = () => showKlineChart(stock.code, stock.name);
+                
+                const changePctClass = stock.change_pct >= 0 ? 'positive' : 'negative';
+                const changePctText = stock.change_pct >= 0 ? 
+                    `+${stock.change_pct.toFixed(2)}%` : `${stock.change_pct.toFixed(2)}%`;
+                
+                row.innerHTML = `
+                    <td>${stock.code}</td>
+                    <td>${stock.name}</td>
+                    <td>¥${stock.current_price.toFixed(2)}</td>
+                    <td class="${changePctClass}">${changePctText}</td>
+                    <td>${stock.golden_cross_date}</td>
+                    <td>¥${stock.short_ma.toFixed(2)}</td>
+                    <td>¥${stock.long_ma.toFixed(2)}</td>
+                `;
+                
+                tbody.appendChild(row);
+            });
+        }
+        
+        // 显示K线图
+        async function showKlineChart(stockCode, stockName) {
+            document.getElementById('modalTitle').textContent = `${stockCode} ${stockName} - K线图`;
+            document.getElementById('klineModal').style.display = 'block';
+            
+            try {
+                const response = await fetch(`/api/stock-kline/${stockCode}`);
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error('获取K线数据失败');
+                }
+                
+                renderKlineChart(data);
+                
+            } catch (error) {
+                console.error('获取K线数据失败:', error);
+                showError('获取K线数据失败: ' + error.message);
+                closeModal();
+            }
+        }
+        
+        // 渲染K线图
+        function renderKlineChart(data) {
+            const chartDom = document.getElementById('klineChart');
+            const myChart = echarts.init(chartDom);
+            
+            const option = {
+                title: {
+                    text: 'K线图与均线',
+                    left: 'center'
+                },
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: {
+                        type: 'cross'
+                    },
+                    formatter: function (params) {
+                        let result = params[0].name + '<br/>';
+                        params.forEach(param => {
+                            if (param.seriesName === 'K线') {
+                                const values = param.value;
+                                result += `开盘: ${values[1]}<br/>`;
+                                result += `收盘: ${values[2]}<br/>`;
+                                result += `最低: ${values[3]}<br/>`;
+                                result += `最高: ${values[4]}<br/>`;
+                            } else {
+                                result += `${param.seriesName}: ${param.value}<br/>`;
+                            }
+                        });
+                        return result;
+                    }
+                },
+                legend: {
+                    data: ['K线', 'MA5', 'MA10', 'MA20'],
+                    top: 30
+                },
+                grid: {
+                    left: '3%',
+                    right: '4%',
+                    bottom: '3%',
+                    top: '15%',
+                    containLabel: true
+                },
+                xAxis: {
+                    type: 'category',
+                    data: data.dates,
+                    scale: true,
+                    boundaryGap: false,
+                    axisLine: { onZero: false },
+                    splitLine: { show: false },
+                    min: 'dataMin',
+                    max: 'dataMax'
+                },
+                yAxis: {
+                    scale: true,
+                    splitArea: {
+                        show: true
+                    }
+                },
+                dataZoom: [
+                    {
+                        type: 'inside',
+                        start: 50,
+                        end: 100
+                    },
+                    {
+                        show: true,
+                        type: 'slider',
+                        top: '90%',
+                        start: 50,
+                        end: 100
+                    }
+                ],
+                series: [
+                    {
+                        name: 'K线',
+                        type: 'candlestick',
+                        data: data.kline,
+                        itemStyle: {
+                            color: '#ec0000',
+                            color0: '#00da3c',
+                            borderColor: '#8A0000',
+                            borderColor0: '#008F28'
+                        }
+                    },
+                    {
+                        name: 'MA5',
+                        type: 'line',
+                        data: data.ma5,
+                        smooth: true,
+                        lineStyle: {
+                            opacity: 0.8,
+                            width: 2,
+                            color: '#1f77b4'
+                        }
+                    },
+                    {
+                        name: 'MA10',
+                        type: 'line',
+                        data: data.ma10,
+                        smooth: true,
+                        lineStyle: {
+                            opacity: 0.8,
+                            width: 2,
+                            color: '#ff7f0e'
+                        }
+                    },
+                    {
+                        name: 'MA20',
+                        type: 'line',
+                        data: data.ma20,
+                        smooth: true,
+                        lineStyle: {
+                            opacity: 0.8,
+                            width: 2,
+                            color: '#2ca02c'
+                        }
+                    }
+                ]
+            };
+            
+            myChart.setOption(option);
+            
+            // 响应式调整
+            window.addEventListener('resize', function() {
+                myChart.resize();
+            });
+        }
+        
+        // 关闭模态框
+        function closeModal() {
+            document.getElementById('klineModal').style.display = 'none';
+        }
+        
+        // 显示错误信息
+        function showError(message) {
+            const errorDiv = document.getElementById('errorMessage');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+            
+            // 5秒后自动隐藏
+            setTimeout(() => {
+                errorDiv.style.display = 'none';
+            }, 5000);
+        }
+        
+        // 点击模态框外部关闭
+        window.onclick = function(event) {
+            const modal = document.getElementById('klineModal');
+            if (event.target === modal) {
+                closeModal();
+            }
+        }
+        
+        // 键盘ESC关闭模态框
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') {
+                closeModal();
+            }
+        });
+    </script>
+</body>
+</html>
